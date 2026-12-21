@@ -79,7 +79,17 @@ export class EntitiesService {
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached) as string[];
 
-    const all = await fetchAllPages<TbCustomer>(this.tb, '/api/customers');
+    let all: TbCustomer[];
+    try {
+      all = await fetchAllPages<TbCustomer>(this.tb, '/api/customers');
+    } catch (error) {
+      // ThingsBoard denies CUSTOMER_USER access to the tenant-wide customer list.
+      // Keep the user's own Customer available; never infer unverified descendants.
+      if (!(error instanceof HttpException) || error.getStatus() !== 403) throw error;
+      const ownScope = [rootCustomerId];
+      await this.redis.set(cacheKey, JSON.stringify(ownScope), SCOPE_CACHE_TTL_SECONDS);
+      return ownScope;
+    }
     const result = new Set<string>([rootCustomerId]);
     let added = true;
     while (added) {
@@ -117,13 +127,26 @@ export class EntitiesService {
     if (type === 'CUSTOMER') {
       // applyClientSidePagination below slices in memory, so it needs the complete
       // set — a truncated first page would silently hide customers.
-      const allCustomers = await fetchAllPages<TbCustomer>(this.tb, '/api/customers');
+      let allCustomers: TbCustomer[];
+      try {
+        allCustomers = await fetchAllPages<TbCustomer>(this.tb, '/api/customers');
+      } catch (error) {
+        if (!(error instanceof HttpException) || error.getStatus() !== 403) throw error;
+        // Customer users can read their own record but cannot enumerate the tenant.
+        allCustomers = [await this.tb.request<TbCustomer>('GET', `/api/customer/${customerId}`)];
+      }
       const filtered = allCustomers.filter((c) => scopedCustomerIds.includes(c.id.id));
       const mapped = await this.refResolver.mapWithRefs(filtered, 'CUSTOMER');
       return applyClientSidePagination(mapped, pagination);
     }
 
     const path = type === 'DEVICE' ? 'devices' : 'assets';
+    if (pagination?.pageSize) {
+      return this.listScopedPage(type, path, scopedCustomerIds, {
+        ...pagination,
+        pageSize: pagination.pageSize,
+      });
+    }
     const perCustomer = await Promise.all(
       scopedCustomerIds.map((cid) =>
         fetchAllPages<TbDevice | TbAsset>(this.tb, `/api/customer/${cid}/${path}`),
@@ -135,6 +158,65 @@ export class EntitiesService {
       : merged;
     const mapped = await this.refResolver.mapWithRefs(textFiltered, type);
     return applyClientSidePagination(mapped, pagination);
+  }
+
+  private async listScopedPage(
+    type: 'DEVICE' | 'ASSET',
+    path: 'devices' | 'assets',
+    customerIds: string[],
+    pagination: PaginationQueryDto & { pageSize: number },
+  ): Promise<TbPageData<EntityRef>> {
+    const pageSize = pagination.pageSize;
+    const page = pagination.page ?? 0;
+    const counts: number[] = [];
+    // A large customer hierarchy must not start an unbounded burst of upstream calls.
+    for (let start = 0; start < customerIds.length; start += 16) {
+      const batch = customerIds.slice(start, start + 16);
+      const results = await Promise.all(
+        batch.map((id) =>
+          this.tb.request<TbPageData<TbDevice | TbAsset>>(
+            'GET',
+            `/api/customer/${id}/${path}?${buildPageParams({ ...pagination, page: 0, pageSize: 1 })}`,
+          ),
+        ),
+      );
+      counts.push(...results.map((result) => result.totalElements));
+    }
+
+    const totalElements = counts.reduce((sum, count) => sum + count, 0);
+    const totalPages = Math.ceil(totalElements / pageSize);
+    const windowStart = page * pageSize;
+    const windowEnd = Math.min(windowStart + pageSize, totalElements);
+    const selected: (TbDevice | TbAsset)[] = [];
+    let customerStart = 0;
+
+    for (let index = 0; index < customerIds.length && customerStart < windowEnd; index++) {
+      const customerEnd = customerStart + counts[index];
+      const localStart = Math.max(windowStart, customerStart) - customerStart;
+      const localEnd = Math.min(windowEnd, customerEnd) - customerStart;
+      if (localStart < localEnd) {
+        let offset = localStart;
+        while (offset < localEnd) {
+          const upstreamPage = Math.floor(offset / pageSize);
+          const result = await this.tb.request<TbPageData<TbDevice | TbAsset>>(
+            'GET',
+            `/api/customer/${customerIds[index]}/${path}?${buildPageParams({ ...pagination, page: upstreamPage })}`,
+          );
+          const withinPage = offset % pageSize;
+          const take = Math.min(localEnd - offset, pageSize - withinPage);
+          selected.push(...result.data.slice(withinPage, withinPage + take));
+          offset += take;
+        }
+      }
+      customerStart = customerEnd;
+    }
+
+    return {
+      data: await this.refResolver.mapWithRefs(selected, type),
+      totalElements,
+      totalPages,
+      hasNext: page + 1 < totalPages,
+    };
   }
 
   private async listUnscoped(

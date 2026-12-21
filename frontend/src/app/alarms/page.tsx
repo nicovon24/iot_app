@@ -17,12 +17,10 @@ const ALL = '__all__';
 export default function AlarmsPage() {
   const [severity, setSeverity] = useState<AlarmSeverity | undefined>(undefined);
   const [status, setStatus] = useState<AlarmStatus | undefined>(undefined);
+  const [page, setPage] = useState(0);
 
-  const alarmsQuery = useGlobalAlarms({ severity, status });
-
-  const activeCount = (alarmsQuery.data?.data ?? []).filter(
-    (a) => a.status === 'ACTIVE_UNACK' || a.status === 'ACTIVE_ACK',
-  ).length;
+  const alarmsQuery = useGlobalAlarms({ severity, status, page, pageSize: 50 });
+  const alarmCount = alarmsQuery.data?.totalElements ?? 0;
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -30,20 +28,23 @@ export default function AlarmsPage() {
         title="Alarms"
         description="Every alarm raised across the fleet. Filter by severity or status to narrow the list."
         actions={
-          activeCount > 0 ? (
-            <StatusPill label={`${activeCount} active`} />
+          alarmCount > 0 ? (
+            <StatusPill label={`${alarmCount} ${alarmCount === 1 ? 'alarm' : 'alarms'}`} />
           ) : (
-            <StatusPill label="All clear" muted />
+            <StatusPill label={severity || status ? '0 matches' : 'All clear'} muted />
           )
         }
       />
 
-      <div className="rule-2 mt-[30px] flex shrink-0 gap-4 pt-5">
-        <div className="w-56">
+      <div className="rule-2 mt-[30px] flex shrink-0 flex-wrap gap-4 pt-5">
+        <div className="w-full sm:w-56">
           <Select
             label="Severity"
             value={severity ?? ALL}
-            onChange={(v) => setSeverity(v === ALL ? undefined : (v as AlarmSeverity))}
+            onChange={(v) => {
+              setSeverity(v === ALL ? undefined : (v as AlarmSeverity));
+              setPage(0);
+            }}
             options={[
               { value: ALL, label: 'All severities' },
               ...SEVERITIES.map((s) => ({ value: s, label: s })),
@@ -51,11 +52,14 @@ export default function AlarmsPage() {
           />
         </div>
 
-        <div className="w-56">
+        <div className="w-full sm:w-56">
           <Select
             label="Status"
             value={status ?? ALL}
-            onChange={(v) => setStatus(v === ALL ? undefined : (v as AlarmStatus))}
+            onChange={(v) => {
+              setStatus(v === ALL ? undefined : (v as AlarmStatus));
+              setPage(0);
+            }}
             options={[
               { value: ALL, label: 'All statuses' },
               ...STATUSES.map((s) => ({ value: s, label: s })),
@@ -72,6 +76,32 @@ export default function AlarmsPage() {
           error={alarmsQuery.error}
           emptyLabel="No alarms match the current filters"
         />
+      </div>
+      <div
+        className="flex shrink-0 items-center justify-end gap-3 border-t border-border py-3 text-xs"
+        aria-label="Alarm pagination"
+      >
+        <button
+          type="button"
+          disabled={page === 0}
+          onClick={() => setPage(page - 1)}
+          className="t-action disabled:opacity-40"
+          aria-label="Previous alarm page"
+        >
+          Previous
+        </button>
+        <span>
+          Page {page + 1} of {Math.max(1, alarmsQuery.data?.totalPages ?? 1)}
+        </span>
+        <button
+          type="button"
+          disabled={!alarmsQuery.data?.hasNext}
+          onClick={() => setPage(page + 1)}
+          className="t-action disabled:opacity-40"
+          aria-label="Next alarm page"
+        >
+          Next
+        </button>
       </div>
     </div>
   );

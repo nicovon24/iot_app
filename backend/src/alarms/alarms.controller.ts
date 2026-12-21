@@ -42,7 +42,7 @@ export class GlobalAlarmsController {
   @ApiOperation({
     summary:
       "Global alarm list, scoped to caller's customer hierarchy (TENANT_ADMIN/SYS_ADMIN see the whole tenant). " +
-      'Composed from per-entity alarm queries, not a single TB tenant-wide alarm API call.',
+      'Queries authorized originators in batches through ThingsBoard Alarm Query.',
   })
   @ApiQuery({ name: 'severity', required: false, enum: SEVERITIES })
   @ApiQuery({ name: 'status', required: false, enum: STATUSES })

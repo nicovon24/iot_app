@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ForbiddenException } from '@nestjs/common';
 import { AppSession } from '../auth/auth.service';
 import { RedisService } from '../thingsboard/redis.service';
 import { ThingsboardClientService } from '../thingsboard/thingsboard-client.service';
@@ -31,7 +32,13 @@ const CUSTOMERS = [
 
 describe('EntitiesService.isInScope', () => {
   let tb: { request: jest.Mock };
-  let redis: { get: jest.Mock; set: jest.Mock; del: jest.Mock; delByPattern: jest.Mock };
+  let redis: {
+    get: jest.Mock;
+    mget: jest.Mock;
+    set: jest.Mock;
+    del: jest.Mock;
+    delByPattern: jest.Mock;
+  };
   let service: EntitiesService;
 
   /** Routes the two TB calls isInScope makes: the entity lookup, then the customer list. */
@@ -57,6 +64,7 @@ describe('EntitiesService.isInScope', () => {
     // Cache always misses, so every test exercises the real resolution path.
     redis = {
       get: jest.fn().mockResolvedValue(null),
+      mget: jest.fn().mockResolvedValue([]),
       set: jest.fn(),
       del: jest.fn(),
       delByPattern: jest.fn(),
@@ -78,6 +86,37 @@ describe('EntitiesService.isInScope', () => {
     await thingsboardContext.run(
       { ...CUSTOMER_SESSION, thingsboardUrl: 'https://tb.example' },
       () => expect(service.isInScope(CUSTOMER_SESSION, 'e1', 'DEVICE')).resolves.toBe(true),
+    );
+  });
+
+  it('uses only the own customer when ThingsBoard forbids listing all customers', async () => {
+    tb.request.mockImplementation((_method: string, path: string) => {
+      if (path.startsWith('/api/customers')) return Promise.reject(new ForbiddenException());
+      return Promise.resolve({ id: { id: 'e1' }, customerId: { id: 'c1' } });
+    });
+    await thingsboardContext.run(
+      { ...CUSTOMER_SESSION, thingsboardUrl: 'https://tb.example' },
+      async () => {
+        await expect(service.resolveScopedCustomerIds('c1')).resolves.toEqual(['c1']);
+        await expect(service.isInScope(CUSTOMER_SESSION, 'e1', 'DEVICE')).resolves.toBe(true);
+      },
+    );
+    expect(redis.set).toHaveBeenCalledWith(expect.stringContaining('scope:c1'), '["c1"]', 60);
+  });
+
+  it('lists the own customer when tenant-wide customer enumeration is forbidden', async () => {
+    tb.request.mockImplementation((_method: string, path: string) => {
+      if (path.startsWith('/api/customers')) return Promise.reject(new ForbiddenException());
+      if (path === '/api/customer/c1') return Promise.resolve(CUSTOMERS[0]);
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    await thingsboardContext.run(
+      { ...CUSTOMER_SESSION, thingsboardUrl: 'https://tb.example' },
+      async () => {
+        const result = await service.list('CUSTOMER', CUSTOMER_SESSION, { page: 0, pageSize: 20 });
+        expect(result.data.map((item) => item.id)).toEqual(['c1']);
+        expect(result.totalElements).toBe(1);
+      },
     );
   });
 

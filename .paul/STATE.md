@@ -6,6 +6,10 @@ about: 'iot-app'
 
 # Project State
 
+## Session update — 2026-12-21
+
+PR #10 (bounded fleet map reads) merged into `main` as `d8f8818`. Phase 17 customer-scoped pagination, batched global Alarm Query, and two-customer walkthrough are implemented on `feat/scoped-query-and-alarms`. See `17-01-SUMMARY.md`, `17-02-SUMMARY.md`, and `17-03-SUMMARY.md` for checks, measurements, and limits. The real ThingsBoard CUSTOMER_USER 403 on tenant-wide customer enumeration was fixed by using only the own customer when enumeration is forbidden; descendant access for such sessions requires a separate authorized source of hierarchy data. Overview/dashboard alarm widgets still use the unpaginated endpoint and require a separate aggregate design. No deployment has occurred.
+
 ## Session update — 2026-12-20
 
 Phase 16 plan 16-01, bounded fleet map reads, is implemented on `feat/fleet-summary` from `origin/main` and verified in `16-01-SUMMARY.md`. The map now reads a page of up to 100 authorized entities through one app endpoint and shared query cache; popup details load lazily. Backend batched query tests, frontend demo tests, build, lint, typecheck and a mobile/desktop demo browser pass are green. The scoped entity enumeration path and global Alarms page remain scale follow-ups. No database migration is needed. The pre-existing `docker-compose.yml` edit and untracked local tool folders remain outside this phase.

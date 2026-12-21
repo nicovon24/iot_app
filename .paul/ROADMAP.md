@@ -51,6 +51,7 @@ Phase 8 (Admin hierarchy management panel) complete 2026-08-04, first V2 phase s
 | 14    | Instance-aware ThingsBoard login + AI dashboard assistant                                                               | 14-01..03 planned                     | Planning — allowed-instance isolation, private provider settings, multi-turn dashboard drafts, IoTArg chat UI                                                        | —          |
 | 15    | Isolated interactive demo and English UI                                                                                | 15-01..02                             | Merged to main in PR #9                                                                                                                                              | 2026-12-20 |
 | 16    | Bounded fleet map reads                                                                                                 | 16-01                                 | Implemented and verified in `16-01-SUMMARY.md`; deployment follows the branch review                                                                                 | 2026-12-20 |
+| 17    | Customer-scoped pagination and batched global alarms                                                                    | 17-01..03                             | Implemented locally; customer A/B walkthrough and fixture scale evidence in summaries. Dashboard alarm aggregates and real 5,000-device p95 remain follow-ups.       | 2026-12-21 |
 
 ## Phase Details
 
