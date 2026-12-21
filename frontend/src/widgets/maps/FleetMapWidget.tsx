@@ -1,24 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import L from 'leaflet';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
-import { useEntities } from '@/hooks';
-import { useTelemetryKeys, useTelemetryLatest } from '@/hooks';
+import { apiClient } from '@/lib';
 
 import { entityDetailsHref } from '@/components';
 import { EntityMapMarker } from './EntityMapMarker';
-import { useFleetPositions, type FleetEntityType } from './fleet-positions';
+import type { FleetEntityType, FleetSummaryItem, TelemetryLatest } from '@/types';
 import { useFleetStatus, type EntityStatus } from './useFleetStatus';
 import { MapAutoResize } from './MapAutoResize';
 import { MapStyleToggle } from './MapStyleToggle';
 import { MAP_TILE_CONFIG, type MapTileStyle } from '@/lib';
 import { MapSkeleton } from '@/components';
-import type { EntityRef } from '@/types';
 
 /** What a marker wears before its status is known. Never alarmed, never offline. */
 const UNKNOWN_STATUS: EntityStatus = { connectivity: 'unknown', severity: null, level: null };
@@ -69,51 +68,44 @@ function FitToDevices({ positions }: { positions: Record<string, [number, number
 }
 
 function FleetMarker({
-  device,
+  item,
   entityType,
   status,
-  onPosition,
+  onPopupChange,
 }: {
-  device: EntityRef;
+  item: FleetSummaryItem;
   entityType: FleetEntityType;
   status: EntityStatus;
-  onPosition: (id: string, position: [number, number] | null) => void;
+  onPopupChange: (id: string | null) => void;
 }) {
-  const keysQuery = useTelemetryKeys(device.id, entityType);
-  const hasLocation =
-    (keysQuery.data ?? []).includes('latitude') && (keysQuery.data ?? []).includes('longitude');
-
-  const telemetryQuery = useTelemetryLatest(device.id, entityType);
-
-  const telemetry = telemetryQuery.data ?? {};
-  const lat = telemetry.latitude ? Number(telemetry.latitude.value) : undefined;
-  const lng = telemetry.longitude ? Number(telemetry.longitude.value) : undefined;
-  const hasValidCoords =
-    hasLocation &&
-    lat !== undefined &&
-    lng !== undefined &&
-    !Number.isNaN(lat) &&
-    !Number.isNaN(lng);
-
-  useEffect(() => {
-    onPosition(device.id, hasValidCoords ? [lat as number, lng as number] : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device.id, hasValidCoords, lat, lng]);
-
-  if (!hasValidCoords) return null;
-
-  const tsValues = Object.values(telemetry).map((v) => v.ts);
-  const lastReportTs = tsValues.length > 0 ? Math.max(...tsValues) : undefined;
+  const [opened, setOpened] = useState(false);
+  const telemetryQuery = useQuery({
+    queryKey: ['telemetry', 'latest', item.entity.id, undefined],
+    queryFn: () =>
+      apiClient.get<TelemetryLatest>(
+        `/entities/${item.entity.id}/telemetry/latest?type=${entityType}`,
+      ),
+    enabled: opened,
+  });
+  if (!item.position) return null;
+  const [lat, lng] = item.position;
+  const telemetry = telemetryQuery.data ?? item.telemetry;
+  const lastReportTs = Math.max(0, ...Object.values(telemetry).map((value) => value.ts));
 
   return (
     <EntityMapMarker
-      lat={lat as number}
-      lng={lng as number}
-      name={device.name}
+      lat={lat}
+      lng={lng}
+      name={item.entity.name}
       status={status}
       telemetry={telemetry}
-      lastReportTs={lastReportTs}
-      detailsHref={entityDetailsHref(device.id, entityType)}
+      lastReportTs={lastReportTs || undefined}
+      detailsHref={entityDetailsHref(item.entity.id, entityType)}
+      onOpen={() => {
+        setOpened(true);
+        onPopupChange(item.entity.id);
+      }}
+      onClose={() => onPopupChange(null)}
     />
   );
 }
@@ -123,7 +115,8 @@ export interface FleetMapWidgetProps {
   heightClassName?: string;
   /** Which entity kind to plot. Defaults to devices — /map's existing behaviour. */
   entityType?: FleetEntityType;
-  /** Poll interval for the entity list, so entities registered later appear on their own. */
+  page?: number;
+  /** Poll interval for the fleet page, so new data appears without reopening the map. */
   refetchInterval?: number;
   streetOnly?: boolean;
 }
@@ -131,38 +124,19 @@ export interface FleetMapWidgetProps {
 export function FleetMapWidget({
   heightClassName = 'h-[32rem]',
   entityType = 'DEVICE',
+  page = 0,
   refetchInterval,
   streetOnly = false,
 }: FleetMapWidgetProps = {}) {
   const [tileStyle, setTileStyle] = useState<MapTileStyle>('color');
-  const { data, isLoading, isError, error } = useEntities(entityType, undefined, {
-    refetchInterval,
-  });
-  const devices = data?.data ?? [];
-  const [positions, setPositions] = useState<Record<string, [number, number]>>({});
-  const { positions: prefetchedPositions, isLoading: positionsLoading } = useFleetPositions(
-    devices,
+  const [popupOpen, setPopupOpen] = useState<string | null>(null);
+  const { items, positions, statusById, isLoading, isError, error } = useFleetStatus(
     entityType,
+    page,
+    refetchInterval,
   );
-  // One call for the whole map. Its queries are keyed, so the dock and the overlay on the same
-  // screen read the identical cache entries rather than refetching any of this.
-  const { statusById } = useFleetStatus(entityType);
 
-  const handlePosition = useCallback((id: string, position: [number, number] | null) => {
-    setPositions((prev) => {
-      if (!position) {
-        if (!(id in prev)) return prev;
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      }
-      const existing = prev[id];
-      if (existing && existing[0] === position[0] && existing[1] === position[1]) return prev;
-      return { ...prev, [id]: position };
-    });
-  }, []);
-
-  if (isLoading || positionsLoading) {
+  if (isLoading) {
     return (
       <div
         className={`relative ${heightClassName} overflow-hidden rounded-xl border border-border`}
@@ -184,25 +158,27 @@ export function FleetMapWidget({
   }
 
   const tile = MAP_TILE_CONFIG[tileStyle];
-  const initialView = computeInitialView(prefetchedPositions);
+  const initialView = computeInitialView(positions);
 
   return (
     <div
       className={`relative ${heightClassName} overflow-hidden rounded-xl border border-border shadow-sm`}
     >
-      <MapStyleToggle value={tileStyle} onChange={setTileStyle} streetOnly={streetOnly} />
+      {!popupOpen && (
+        <MapStyleToggle value={tileStyle} onChange={setTileStyle} streetOnly={streetOnly} />
+      )}
       <MapContainer center={initialView.center} zoom={initialView.zoom} className="h-full w-full">
         <TileLayer attribution={tile.attribution} url={tile.url} />
         <MapAutoResize />
         <FitToDevices positions={positions} />
         <MarkerClusterGroup chunkedLoading>
-          {devices.map((device) => (
+          {items.map((item) => (
             <FleetMarker
-              key={device.id}
-              device={device}
+              key={item.entity.id}
+              item={item}
               entityType={entityType}
-              status={statusById.get(device.id) ?? UNKNOWN_STATUS}
-              onPosition={handlePosition}
+              status={statusById.get(item.entity.id) ?? UNKNOWN_STATUS}
+              onPopupChange={setPopupOpen}
             />
           ))}
         </MarkerClusterGroup>

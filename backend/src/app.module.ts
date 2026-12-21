@@ -12,6 +12,7 @@ import { CustomersModule } from './customers/customers.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
 import { DevicesModule } from './devices/devices.module';
 import { EntitiesModule } from './entities/entities.module';
+import { FleetModule } from './fleet/fleet.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { ThingsboardModule } from './thingsboard/thingsboard.module';
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module';
     ThingsboardModule,
     AuthModule,
     EntitiesModule,
+    FleetModule,
     DevicesModule,
     AssetsModule,
     CustomersModule,

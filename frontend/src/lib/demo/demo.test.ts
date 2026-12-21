@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '@/lib/api';
 import { startDemoSession, stopDemoSession } from './demo-session';
-import type { Dashboard, PageData, EntityRef } from '@/types';
+import type { Dashboard, PageData, EntityRef, FleetSummaryPage } from '@/types';
 
 const values = new Map<string, string>();
 const sessionStorage = {
@@ -34,6 +34,13 @@ describe('demo isolation', () => {
     expect(devices.totalElements).toBeGreaterThan(0);
     expect(keys).toContain('temperature');
     expect(typeof latest.temperature.value).toBe('string');
+    const summary = await apiClient.get<FleetSummaryPage>(
+      '/fleet/summary?type=DEVICE&page=0&pageSize=100',
+    );
+    expect(summary.totalElements).toBe(devices.totalElements);
+    expect(summary.data[0].entity.id).toBe(first.id);
+    expect(summary.data[0].position).toHaveLength(2);
+    expect(summary.data[0].severity).toBe('MAJOR');
     expect(fetch).not.toHaveBeenCalled();
   });
 
