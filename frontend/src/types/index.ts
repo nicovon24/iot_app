@@ -7,3 +7,4 @@ export * from './customer';
 export * from './asset';
 export * from './user';
 export * from './format';
+export * from './fleet';

@@ -6,6 +6,10 @@ about: 'iot-app'
 
 # Project State
 
+## Session update — 2026-12-20
+
+Phase 16 plan 16-01, bounded fleet map reads, is implemented on `feat/fleet-summary` from `origin/main` and verified in `16-01-SUMMARY.md`. The map now reads a page of up to 100 authorized entities through one app endpoint and shared query cache; popup details load lazily. Backend batched query tests, frontend demo tests, build, lint, typecheck and a mobile/desktop demo browser pass are green. The scoped entity enumeration path and global Alarms page remain scale follow-ups. No database migration is needed. The pre-existing `docker-compose.yml` edit and untracked local tool folders remain outside this phase.
+
 ## Session update — 2026-11-27
 
 English UI consistency work (`15-demo-mode/15-02-PLAN.md`) is complete locally and verified in `15-02-SUMMARY.md`. It covers the demo entry, seeded data, dashboard assistant, editor messages, date formatting, and backend AI output instructions. Frontend and backend tests, lint, typechecks, production frontend build, and browser checks passed. No commit or push has been made.

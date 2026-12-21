@@ -436,6 +436,34 @@ export async function demoRequest(method: Method, path: string, body?: unknown):
   if (method === 'GET' && url.pathname === '/auth/me') {
     return { email: 'demo@iotarg.app', authority: 'SYS_ADMIN', appRole: 'ADMIN', customerId: null };
   }
+  if (method === 'GET' && url.pathname === '/fleet/summary') {
+    const type = query.get('type');
+    if (type !== 'DEVICE' && type !== 'ASSET') throw new Error('Invalid fleet type');
+    const source = type === 'DEVICE' ? DEVICES : ASSETS;
+    const textSearch = (query.get('textSearch') ?? '').toLowerCase();
+    const selected = source.filter((item) => item.name.toLowerCase().includes(textSearch));
+    const result = page(selected, query);
+    return {
+      ...result,
+      page: Math.max(0, Number(query.get('page')) || 0),
+      pageSize: Math.max(1, Number(query.get('pageSize')) || 20),
+      data: result.data.map((item) => {
+        const values = telemetry(item.id);
+        const lat = Number(values.latitude?.value);
+        const lng = Number(values.longitude?.value);
+        const location = Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+        const severity = ALARMS.find((alarm) => alarm.originator.id === item.id)?.severity ?? null;
+        return {
+          entity: item,
+          position: location,
+          telemetry: { latitude: values.latitude, longitude: values.longitude },
+          lastReportTs: values.latitude?.ts ?? null,
+          connectivity: type === 'DEVICE' ? 'online' : 'unknown',
+          severity,
+        };
+      }),
+    };
+  }
   if (method === 'GET' && parts[0] === 'dashboards' && parts[1] === 'ai-settings') {
     if (parts[2] && parts[3] === 'models') return ['Local simulator'];
     return {

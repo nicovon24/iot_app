@@ -1,5 +1,6 @@
 export * from './useDeviceLink';
 export * from './useEntities';
+export * from './useFleetSummary';
 export * from './useEntityAlarms';
 export * from './useEntityAttributes';
 export * from './useEntityTelemetry';

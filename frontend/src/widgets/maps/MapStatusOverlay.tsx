@@ -3,7 +3,7 @@
 import { Cpu, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { LEVEL_COLORS } from '@/lib';
 import { useFleetStatus } from './useFleetStatus';
-import type { FleetEntityType } from './fleet-positions';
+import type { FleetEntityType } from '@/types';
 
 /**
  * The panel chrome shared by both overlays: a near-opaque ground with a blur behind it.
@@ -89,13 +89,13 @@ function LegendRow({
 /**
  * The status overlay in the map's bottom-left corner (board 2a).
  *
- * It answers the two questions the map itself cannot: how many of the fleet actually made it
- * onto the canvas, and how many are in trouble. A device with no position is invisible on a
+ * It answers the two questions the map itself cannot for the displayed page: how many entities
+ * made it onto the canvas, and how many are in trouble. A device with no position is invisible on a
  * map by definition, so without this the screen quietly under-reports the fleet — five pins
  * look like five devices whether there are five or fifty.
  */
-export function MapStatusOverlay({ scope }: { scope: FleetEntityType }) {
-  const { entities, plotted, statusById, alarmedIds, isLoading } = useFleetStatus(scope);
+export function MapStatusOverlay({ scope, page }: { scope: FleetEntityType; page: number }) {
+  const { entities, plotted, statusById, alarmedIds, isLoading } = useFleetStatus(scope, page);
 
   const inAlarm = alarmedIds.length;
   const offline = entities.filter((e) => statusById.get(e.id)?.connectivity === 'offline').length;

@@ -16,6 +16,8 @@ export interface EntityMapMarkerProps {
   telemetry: TelemetryLatest;
   lastReportTs?: number;
   detailsHref: string;
+  onOpen?: () => void;
+  onClose?: () => void;
 }
 
 // The healthy green, and the ink every marker is ringed or filled with. The ring is the app's
@@ -93,6 +95,8 @@ export function EntityMapMarker({
   telemetry,
   lastReportTs,
   detailsHref,
+  onOpen,
+  onClose,
 }: EntityMapMarkerProps) {
   const router = useRouter();
   const entries = Object.entries(telemetry);
@@ -109,7 +113,14 @@ export function EntityMapMarker({
   const offline = status.connectivity === 'offline';
 
   return (
-    <Marker position={position} icon={icon}>
+    <Marker
+      position={position}
+      icon={icon}
+      eventHandlers={{
+        ...(onOpen ? { popupopen: onOpen } : {}),
+        ...(onClose ? { popupclose: onClose } : {}),
+      }}
+    >
       <Popup>
         <div className="flex w-[232px] flex-col gap-3">
           <div className="flex items-center gap-2 pr-4">

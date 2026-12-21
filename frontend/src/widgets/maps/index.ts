@@ -1,5 +1,4 @@
 export * from './EntityMapMarker';
-export * from './fleet-positions';
 export * from './FleetMapWidget';
 export * from './MapAutoResize';
 export * from './MapStyleToggle';
@@ -8,5 +7,4 @@ export * from './MovementHeatmapWidget';
 export * from './ValueMapWidget';
 export * from './MapDock';
 export * from './MapStatusOverlay';
-export * from './useFleetConnectivity';
 export * from './useFleetStatus';
